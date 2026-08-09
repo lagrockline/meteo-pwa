@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Météo Orages</title>
+  
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Configuration PWA iOS -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Météo">
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/1163/1163661.png">
+</head>
+<body class="bg-slate-900 text-white min-h-screen p-4 flex flex-col justify-between font-sans">
+
+  <!-- En-tête -->
+  <header class="text-center mt-6">
+    <h1 class="text-2xl font-bold tracking-wide">Alerte Météo</h1>
+    <p id="location" class="text-slate-400 text-sm mt-1">Recherche de la position...</p>
+  </header>
+
+  <!-- Carte Principale -->
+  <main class="max-w-sm mx-auto w-full my-auto space-y-4">
+    
+    <!-- Nuages -->
+    <div class="bg-slate-800/80 border border-slate-700/50 p-5 rounded-2xl shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Couverture nuageuse</p>
+        <p id="cloud-val" class="text-3xl font-bold mt-1">-- %</p>
+      </div>
+      <div class="text-3xl">☁️</div>
+    </div>
+
+    <!-- Risque d'Orage (CAPE) -->
+    <div class="bg-slate-800/80 border border-slate-700/50 p-5 rounded-2xl shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Instabilité (CAPE)</p>
+        <p id="cape-val" class="text-3xl font-bold mt-1">-- <span class="text-sm text-slate-400">J/kg</span></p>
+        <p id="storm-risk" class="text-xs mt-1 text-slate-300">Analyse en cours...</p>
+      </div>
+      <div class="text-3xl">⚡</div>
+    </div>
+
+    <!-- Alerte Grêle / Temps -->
+    <div class="bg-slate-800/80 border border-slate-700/50 p-5 rounded-2xl shadow-lg flex items-center justify-between">
+      <div>
+        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Risque de Grêle</p>
+        <p id="hail-status" class="text-lg font-semibold mt-1">--</p>
+      </div>
+      <div class="text-3xl">🧊</div>
+    </div>
+
+    <button onclick="initMeteo()" class="w-full bg-blue-600 active:bg-blue-700 py-3 rounded-xl font-medium shadow-md transition">
+      Actualiser
+    </button>
+  </main>
+
+  <footer class="text-center text-xs text-slate-500 mb-4">
+    Données fournies par Open-Meteo
+  </footer>
+
+  <script>
+    // Enregistrement du Service Worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    // Interprétation des codes WMO pour la grêle
+    function interpretWMO(code) {
+      if (code === 89 || code === 90) return { text: "Grêle faible/forte signalée", alert: true };
+      if (code === 96 || code === 99) return { text: "Orage avec grêle", alert: true };
+      return { text: "Aucun risque immédiat", alert: false };
+    }
+
+    async function fetchMeteo(lat, lon) {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,cloud_cover&hourly=cape&forecast_days=1&timezone=auto`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        // 1. Nuages
+        const clouds = data.current.cloud_cover;
+        document.getElementById('cloud-val').textContent = `${clouds}%`;
+
+        // 2. CAPE (Instabilité)
+        const currentHour = new Date().getHours();
+        const cape = data.hourly.cape[currentHour] || 0;
+        document.getElementById('cape-val').childNodes[0].textContent = `${cape} `;
+        
+        const stormEl = document.getElementById('storm-risk');
+        if (cape < 300) { stormEl.textContent = "Risque d'orage très faible"; stormEl.className = "text-xs mt-1 text-emerald-400"; }
+        else if (cape < 1000) { stormEl.textContent = "Risque d'orage modéré"; stormEl.className = "text-xs mt-1 text-yellow-400"; }
+        else { stormEl.textContent = "Risque d'orage fort à violent"; stormEl.className = "text-xs mt-1 text-red-400 font-bold"; }
+
+        // 3. Grêle (Code WMO)
+        const wmo = interpretWMO(data.current.weather_code);
+        const hailEl = document.getElementById('hail-status');
+        hailEl.textContent = wmo.text;
+        hailEl.className = wmo.alert ? "text-lg font-semibold mt-1 text-red-400" : "text-lg font-semibold mt-1 text-slate-200";
+
+      } catch (err) {
+        alert("Erreur lors de la récupération des données météo.");
+      }
+    }
+
+    function initMeteo() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            document.getElementById('location').textContent = `Lat: ${latitude.toFixed(2)}, Lon: ${longitude.toFixed(2)}`;
+            fetchMeteo(latitude, longitude);
+          },
+          () => {
+            document.getElementById('location').textContent = "Paris (Position par défaut)";
+            fetchMeteo(48.85, 2.35); // Repli sur Paris si géolocalisation refusée
+          }
+        );
+      }
+    }
+
+    // Lancement au chargement
+    initMeteo();
+  </script>
+</body>
+</html>
