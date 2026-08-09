@@ -67,6 +67,10 @@
     <button onclick="initMeteo()" class="w-full bg-blue-600 active:bg-blue-700 py-3 rounded-xl font-medium shadow-md transition">
       Actualiser
     </button>
+    <!-- Bouton à ajouter dans le HTML -->
+<button id="notif-btn" onclick="requestNotificationPermission()" class="w-full bg-slate-800 border border-slate-700 hover:bg-slate-700 py-2 rounded-xl text-xs font-medium text-slate-300 transition">
+  🔔 Activer les alertes orage
+</button>
   </main>
 
   <footer class="text-center text-xs text-slate-500 my-2">
@@ -153,6 +157,14 @@
         const clouds24 = data.hourly.cloud_cover.slice(currentHour, currentHour + 24);
         const cape24 = data.hourly.cape.slice(currentHour, currentHour + 24);
 
+        // Dans fetchMeteo(), après avoir calculé l'indice CAPE :
+if (cape >= 1000) {
+  sendStormNotification(
+    "⚡ Risque d'orage fort !",
+    `L'instabilité (CAPE: ${cape} J/kg) indique un risque élevé d'orage ou de grêle dans les prochaines heures.`
+  );
+}
+        
         // 3. Dessiner le graphique
         renderChart(times, clouds24, cape24);
 
@@ -241,6 +253,40 @@
     }
 
     initMeteo();
+    // 1. Demander la permission à l'utilisateur
+async function requestNotificationPermission() {
+  if (!('Notification' in window)) {
+    alert("Les notifications ne sont pas supportées par ce navigateur.");
+    return;
+  }
+
+  const permission = await Notification.requestPermission();
+  const btn = document.getElementById('notif-btn');
+
+  if (permission === 'granted') {
+    btn.textContent = "🔔 Alertes activées";
+    btn.classList.add('border-emerald-500', 'text-emerald-400');
+    
+    // Test d'envoi immédiat
+    sendStormNotification("Alertes Météo", "Notifications d'orage et de grêle activées !");
+  } else {
+    alert("Permission refusée. Tu peux la modifier dans les réglages iOS.");
+  }
+}
+
+// 2. Envoyer une notification via le Service Worker
+function sendStormNotification(title, body) {
+  if (Notification.permission === 'granted' && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.ready.then((registration) => {
+      registration.showNotification(title, {
+        body: body,
+        icon: 'https://cdn-icons-png.flaticon.com/512/1163/1163661.png',
+        badge: 'https://cdn-icons-png.flaticon.com/512/1163/1163661.png',
+        vibrate: [200, 100, 200]
+      });
+    });
+  }
+}
   </script>
 </body>
 </html>
